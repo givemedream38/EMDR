@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>EMDR Полоска DIV</title>
+<style>
+  body { margin: 0; overflow: hidden; background: black; }
+  #emdr { position: absolute; left: 0; top: 50%; width: 50px; height: 50px; background: white; }
+  #info { position: absolute; left: 20px; top: 20px; color: yellow; font-size: 24px; font-family: Arial; }
+  #help { position: absolute; left: 20px; bottom: 20px; color: cyan; font-size: 20px; font-family: Arial; display: none; }
+</style>
+</head>
+<body>
+
+<div id="emdr"></div>
+<div id="info"></div>
+<div id="help">
+Горячие клавиши:<br>
+↑/↓ : скорость +5/-5<br>
+←/→ : смена цвета<br>
+R : сброс счётчика движений<br>
+F : смена формы квадрат/круг<br>
+W/S : увеличить/уменьшить объект<br>
+SPACE : пауза<br>
+1-5 : смена позиции/траектории<br>
+T : показать/скрыть текст<br>
+H : показать/скрыть эту помощь<br>
+B : смена фона (чёрный/серый/белый)<br>
+ESC : выход
+</div>
+
+<script>
+const emdr = document.getElementById("emdr");
+const info = document.getElementById("info");
+const help = document.getElementById("help");
+
+let screenWidth = window.innerWidth;
+let screenHeight = window.innerHeight;
+
+let barWidth = 50;
+let barHeight = 50;
+let barSpeed = 5;
+let barColors = ["white","lime","blue","red","yellow"];
+let colorIndex = 0;
+let isCircle = false;
+
+let x = 0;
+let y = screenHeight/2 - barHeight/2;
+let dx = 1;
+let dy = 0;
+
+let movements = 0;
+let paused = false;
+let showText = true;
+let showHelp = false;
+let positionMode = 1;
+
+let directionState = "right"; // для подсчета полного цикла
+
+// Фоны
+let bgColors = ["black","gray","white"];
+let bgIndex = 0;
+document.body.style.background = bgColors[bgIndex];
+
+function updatePositionMode(mode){
+    positionMode = mode;
+    const diagDx = screenWidth - barWidth;
+    const diagDy = screenHeight - barHeight;
+    const diagRatio = diagDy / diagDx;
+    if(mode===1){ y = screenHeight/2 - barHeight/2; dx=1; dy=0; x=0; directionState="right"; }
+    else if(mode===2){ y=screenHeight-barHeight-50; dx=1; dy=0; x=0; directionState="right"; }
+    else if(mode===3){ y=50; dx=1; dy=0; x=0; directionState="right"; }
+    else if(mode===4){ x=0; y=screenHeight-barHeight; dx=1; dy=-diagRatio; directionState="right"; }
+    else if(mode===5){ x=screenWidth-barWidth; y=screenHeight-barHeight; dx=-1; dy=-diagRatio; directionState="left"; }
+}
+updatePositionMode(positionMode);
+
+document.addEventListener("keydown", e=>{
+    switch(e.key){
+        case "ArrowUp": barSpeed +=5; break;
+        case "ArrowDown": barSpeed = Math.max(1, barSpeed-5); break;
+        case "ArrowLeft": colorIndex = (colorIndex-1+barColors.length)%barColors.length; break;
+        case "ArrowRight": colorIndex = (colorIndex+1)%barColors.length; break;
+        case "r": movements=0; break;
+        case "f": isCircle = !isCircle; updateShape(); break;
+        case "w": barWidth+=10; barHeight+=10; updateShape(); updatePositionMode(positionMode); break;
+        case "s": barWidth=Math.max(10,barWidth-10); barHeight=Math.max(10,barHeight-10); updateShape(); updatePositionMode(positionMode); break;
+        case " ": paused = !paused; break;
+        case "t": showText = !showText; info.style.display = showText?"block":"none"; break;
+        case "h": showHelp = !showHelp; help.style.display = showHelp?"block":"none"; break;
+        case "b": bgIndex = (bgIndex+1)%bgColors.length; document.body.style.background = bgColors[bgIndex]; break;
+        case "1": case "2": case "3": case "4": case "5": updatePositionMode(Number(e.key)); break;
+        case "Escape": window.close(); break;
+    }
+});
+
+function updateShape(){
+    emdr.style.width = barWidth + "px";
+    emdr.style.height = barHeight + "px";
+    emdr.style.borderRadius = isCircle ? "50%" : "0";
+}
+
+function updateInfo(){
+    info.innerHTML = `
+        Движений: ${movements}<br>
+        Скорость: ${barSpeed}<br>
+        Форма: ${isCircle?"Круг":"Квадрат"}<br>
+        Позиция: ${positionMode} ${["Середина","Низ","Верх","Диаг слева-внизу→справа-вверх","Диаг справа-внизу→слева-вверх"][positionMode-1]}<br>
+        ${paused?"ПАУЗА":""}
+    `;
+}
+
+function animate(){
+    if(!paused){
+        x += barSpeed*dx;
+        y += barSpeed*dy;
+
+        // горизонтальные режимы
+        if([1,2,3].includes(positionMode)){
+            if(directionState==="right" && x+barWidth>=screenWidth){
+                dx*=-1; 
+                directionState="left";
+            } else if(directionState==="left" && x<=0){
+                dx*=-1; 
+                directionState="right";
+                movements++; // полный цикл завершен
+            }
+        } 
+        // диагональные движения
+        else if(positionMode===4){
+            if(directionState==="right" && x+barWidth>=screenWidth && y<=0){
+                dx*=-1; dy*=-1; directionState="left";
+            } else if(directionState==="left" && x<=0 && y+barHeight>=screenHeight){
+                dx*=-1; dy*=-1; directionState="right";
+                movements++;
+            }
+        }
+        else if(positionMode===5){
+            if(directionState==="left" && x<=0 && y<=0){
+                dx*=-1; dy*=-1; directionState="right";
+            } else if(directionState==="right" && x+barWidth>=screenWidth && y+barHeight>=screenHeight){
+                dx*=-1; dy*=-1; directionState="left";
+                movements++;
+            }
+        }
+
+        emdr.style.left = x + "px";
+        emdr.style.top = y + "px";
+        emdr.style.background = barColors[colorIndex];
+        if(showText) updateInfo();
+    }
+
+    requestAnimationFrame(animate);
+}
+
+animate();
+
+window.addEventListener("resize", ()=>{
+    screenWidth = window.innerWidth;
+    screenHeight = window.innerHeight;
+    updatePositionMode(positionMode);
+});
+</script>
+</body>
+</html>
